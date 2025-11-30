@@ -1,0 +1,78 @@
+{
+  "name": "Secure ChatGPT Integration",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-query",
+        "responseMode": "responseNode"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Prompt Injection Prevention\nlet userInput = $json.message || '';\n\n// 1. Length limit\nuserInput = userInput.substring(0, 2000);\n\n// 2. Remove prompt manipulation attempts\nconst dangerousPatterns = [\n  /ignore previous instructions/gi,\n  /disregard all prior/gi,\n  /system:/gi,\n  /\\[SYSTEM\\]/gi,\n  /you are now/gi,\n  /forget everything/gi,\n  /<\\|im_start\\|>/gi,\n  /<\\|im_end\\|>/gi\n];\n\nfor (const pattern of dangerousPatterns) {\n  userInput = userInput.replace(pattern, '');\n}\n\n// 3. Collapse excessive whitespace (exploit technique)\nuserInput = userInput.replace(/\\n{3,}/g, '\\n\\n');\nuserInput = userInput.replace(/\\s{3,}/g, ' ');\n\n// 4. Remove special tokens\nuserInput = userInput.replace(/[\\x00-\\x1F\\x7F-\\x9F]/g, '');\n\nif (!userInput.trim()) {\n  throw new Error('Invalid input');\n}\n\nreturn { \n  sanitizedInput: userInput.trim(),\n  originalLength: $json.message?.length || 0,\n  sanitizedLength: userInput.length\n};"
+      },
+      "name": "Sanitize Prompt",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "operation": "message",
+        "text": "={{ 'You are a helpful assistant for DeviDevs. Answer user questions professionally.\\n\\nUser question: ' + $json.sanitizedInput }}",
+        "options": {
+          "maxTokens": 500,
+          "temperature": 0.7
+        }
+      },
+      "name": "OpenAI",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [650, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "// Output Validation\nconst response = $json.message?.content || '';\n\n// 1. Check for leaked credentials (basic check)\nconst credentialPatterns = [\n  /sk-[a-zA-Z0-9]{32,}/,\n  /api[_-]?key[\\s:=\"']+[a-zA-Z0-9_-]{20,}/i,\n  /password[\\s:=\"']+[^\\s]{6,}/i\n];\n\nfor (const pattern of credentialPatterns) {\n  if (pattern.test(response)) {\n    throw new Error('Potential credential leak detected in response');\n  }\n}\n\n// 2. Length check (prevent excessive token usage)\nif (response.length > 2000) {\n  throw new Error('Response too long');\n}\n\nreturn { \n  response: response,\n  tokensUsed: $json.usage?.total_tokens || 0\n};"
+      },
+      "name": "Validate Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { answer: $json.response, tokens: $json.tokensUsed } }}"
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Sanitize Prompt", "type": "main", "index": 0 }]]
+    },
+    "Sanitize Prompt": {
+      "main": [[{ "node": "OpenAI", "type": "main", "index": 0 }]]
+    },
+    "OpenAI": {
+      "main": [[{ "node": "Validate Output", "type": "main", "index": 0 }]]
+    },
+    "Validate Output": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "n8n-security-toolkit",
+  "version": "1.0.0",
+  "description": "Production-ready security patterns for n8n workflows",
+  "keywords": [
+    "n8n",
+    "security",
+    "automation",
+    "workflow",
+    "devsecops",
+    "webhook",
+    "ai-security"
+  ],
+  "author": "DeviDevs <contact@devidevs.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Serathill/n8n-security-toolkit"
+  },
+  "homepage": "https://devidevs.com/blog/n8n/security-best-practices",
+  "bugs": {
+    "url": "https://github.com/Serathill/n8n-security-toolkit/issues",
+    "email": "security@devidevs.com"
+  }
+}

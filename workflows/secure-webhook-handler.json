@@ -1,0 +1,57 @@
+{
+  "name": "Secure Webhook Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "secure-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// HMAC Signature Verification\nconst crypto = require('crypto');\n\nconst signature = $request.headers['x-signature'];\nconst payload = JSON.stringify($request.body);\nconst secret = $credentials.webhookSecret || 'change-this-secret';\n\nconst hmac = crypto.createHmac('sha256', secret);\nhmac.update(payload);\nconst computed = hmac.digest('hex');\n\nif (signature !== `sha256=${computed}`) {\n  throw new Error('Invalid HMAC signature - possible attack');\n}\n\n// Input validation\nconst body = $request.body;\n\nif (!body || typeof body !== 'object') {\n  throw new Error('Invalid payload format');\n}\n\n// Size limit (1MB)\nif (payload.length > 1048576) {\n  throw new Error('Payload too large');\n}\n\nreturn { \n  validated: true,\n  data: body,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "name": "Validate Signature",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Input Sanitization\nconst data = $input.item.json.data;\n\n// Remove potentially dangerous fields\ndelete data.__proto__;\ndelete data.constructor;\n\n// Sanitize string inputs\nfor (const key in data) {\n  if (typeof data[key] === 'string') {\n    // Remove SQL injection patterns\n    data[key] = data[key].replace(/['\"`;\\\\]/g, '');\n    \n    // Limit length\n    data[key] = data[key].substring(0, 1000);\n  }\n}\n\nreturn { sanitized: data };"
+      },
+      "name": "Sanitize Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, received: $now } }}"
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Validate Signature", "type": "main", "index": 0 }]]
+    },
+    "Validate Signature": {
+      "main": [[{ "node": "Sanitize Input", "type": "main", "index": 0 }]]
+    },
+    "Sanitize Input": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {}
+}
